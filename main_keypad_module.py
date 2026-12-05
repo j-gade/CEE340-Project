@@ -1,10 +1,8 @@
 import time
 import RPi.GPIO as GPIO
 
-# ==================================================
-# KEYPAD CONFIGURATION
-# ==================================================
 
+# BCM pin numbers
 ROWS = [17, 27, 22, 10]
 COLS = [25, 24, 23, 18]
 
@@ -22,11 +20,11 @@ class AlarmKeypad:
         self.failed_attempts = 0
 
         try:
-            with open("password.txt", "r") as file:
+            with open("password.txt", "r", encoding="utf-8") as file:
                 self.password = file.read().strip()
         except FileNotFoundError:
             self.password = "1234"
-            with open("password.txt", "w") as file:
+            with open("password.txt", "w", encoding="utf-8") as file:
                 file.write(self.password)
 
         GPIO.setwarnings(False)
@@ -48,14 +46,13 @@ class AlarmKeypad:
         print(message)
 
         try:
-            from notification_service import sendDiscordMessage
-
+            from main_notification_service import sendDiscordMessage
             sendDiscordMessage(message)
         except Exception as error:
             print(f"[DISCORD ERROR] {error}")
 
     def get_key_nowait(self):
-        """Return a pressed key, or None if no key is currently pressed."""
+        """Return a pressed key, or None if no key is pressed."""
         for row_index, row_pin in enumerate(ROWS):
             GPIO.output(row_pin, GPIO.LOW)
 
@@ -63,7 +60,7 @@ class AlarmKeypad:
                 if GPIO.input(col_pin) == GPIO.LOW:
                     key = KEYS[row_index][col_index]
 
-                    # Wait for release so one press is read only once.
+                    # Wait for release so one press is read once.
                     while GPIO.input(col_pin) == GPIO.LOW:
                         time.sleep(0.01)
 
@@ -104,7 +101,7 @@ class AlarmKeypad:
     def security_menu(self):
         self.lcd.display(
             "A=Away B=Stay",
-            "C=PIN D=Disarm",
+            "C=PIN D=Off 0=SMS",
         )
 
         while True:
@@ -118,6 +115,8 @@ class AlarmKeypad:
                 return "CHANGE_PIN"
             if key == "D":
                 return "DISARMED"
+            if key == "0":
+                return "PHONE_SETUP"
 
     def change_password(self):
         attempts = 0
@@ -153,7 +152,7 @@ class AlarmKeypad:
             return False
 
         self.password = new_pin
-        with open("password.txt", "w") as file:
+        with open("password.txt", "w", encoding="utf-8") as file:
             file.write(new_pin)
 
         self.lcd.display("PIN Updated", "Successfully")
@@ -170,9 +169,7 @@ class AlarmKeypad:
                 return "DISARMED"
 
             attempts += 1
-            self.notify_owner(
-                f"Wrong PIN entered. Attempt {attempts}"
-            )
+            self.notify_owner(f"Wrong PIN entered. Attempt {attempts}")
 
             if attempts >= 3:
                 self.notify_owner("LOCKDOWN MODE ACTIVATED")
@@ -193,6 +190,7 @@ class AlarmKeypad:
             attempt = self.failed_attempts
 
             self.notify_owner(f"Wrong PIN entered. Attempt {attempt}.")
+
             if attempt == 3:
                 self.lcd.display("Wrong Code x3", "Owner Alerted")
                 return "LOCKDOWN"
